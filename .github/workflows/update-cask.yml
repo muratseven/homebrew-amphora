@@ -17,20 +17,22 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout tap
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d85838078e36cf38b85af677262 # v4
 
       - name: Check live release and update cask
         id: check
         run: |
           set -euo pipefail
-          curl -fsSL "https://amphoraformac.com/indir/surum.json" -o /tmp/surum.json
+          curl -fsSL --proto '=https' --tlsv1.2 --max-time 20 \
+            "https://amphoraformac.com/indir/surum.json" -o /tmp/surum.json
 
           VERSION=$(python3 -c 'import json,re; d=json.load(open("/tmp/surum.json")); v=str(d.get("surum","")); assert re.fullmatch(r"\d+\.\d+\.\d+", v); print(v)')
           SHA256=$(python3 -c 'import json,re; d=json.load(open("/tmp/surum.json")); s=str(d.get("sha256","")); assert re.fullmatch(r"[0-9a-f]{64}", s); print(s)')
 
-          echo "Live version: $VERSION ($SHA256)"
+          echo "Live version: $VERSION"
 
           CUR_VER=$(sed -n 's/^  version "\([^"]*\)"/\1/p' Casks/amphora.rb)
           CUR_SHA=$(sed -n 's/^  sha256 "\([^"]*\)"/\1/p' Casks/amphora.rb)
@@ -41,9 +43,20 @@ jobs:
             exit 0
           fi
 
-          # Verify the live DMG is reachable before updating the cask
+          # Download live DMG and verify integrity (size + exact SHA-256 match) before updating Cask
           DMG_URL="https://amphoraformac.com/indir/Amphora-${VERSION}.dmg"
-          curl -fsSI "$DMG_URL" >/dev/null
+          curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 "$DMG_URL" -o /tmp/amphora.dmg
+          SIZE=$(stat -c%s /tmp/amphora.dmg)
+          if [ "$SIZE" -lt 52428800 ]; then
+            echo "ERROR: Downloaded DMG is unexpectedly small ($SIZE bytes)." >&2
+            exit 1
+          fi
+          ACTUAL_SHA=$(sha256sum /tmp/amphora.dmg | awk '{print $1}')
+          rm -f /tmp/amphora.dmg
+          if [ "$ACTUAL_SHA" != "$SHA256" ]; then
+            echo "ERROR: SHA-256 mismatch between surum.json and live DMG." >&2
+            exit 1
+          fi
 
           python3 - "$VERSION" "$SHA256" <<'PY'
           import pathlib, re, sys
