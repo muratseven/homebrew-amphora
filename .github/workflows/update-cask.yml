@@ -1,0 +1,70 @@
+name: Sync Amphora Cask
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  repository_dispatch:
+    types: [release-published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-amphora-cask
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tap
+        uses: actions/checkout@v4
+
+      - name: Check live release and update cask
+        id: check
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://amphoraformac.com/indir/surum.json" -o /tmp/surum.json
+
+          VERSION=$(python3 -c 'import json,re; d=json.load(open("/tmp/surum.json")); v=str(d.get("surum","")); assert re.fullmatch(r"\d+\.\d+\.\d+", v); print(v)')
+          SHA256=$(python3 -c 'import json,re; d=json.load(open("/tmp/surum.json")); s=str(d.get("sha256","")); assert re.fullmatch(r"[0-9a-f]{64}", s); print(s)')
+
+          echo "Live version: $VERSION ($SHA256)"
+
+          CUR_VER=$(sed -n 's/^  version "\([^"]*\)"/\1/p' Casks/amphora.rb)
+          CUR_SHA=$(sed -n 's/^  sha256 "\([^"]*\)"/\1/p' Casks/amphora.rb)
+
+          if [ "$VERSION" = "$CUR_VER" ] && [ "$SHA256" = "$CUR_SHA" ]; then
+            echo "Already up to date ($VERSION)."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Verify the live DMG is reachable before updating the cask
+          DMG_URL="https://amphoraformac.com/indir/Amphora-${VERSION}.dmg"
+          curl -fsSI "$DMG_URL" >/dev/null
+
+          python3 - "$VERSION" "$SHA256" <<'PY'
+          import pathlib, re, sys
+          ver, sha = sys.argv[1], sys.argv[2]
+          p = pathlib.Path("Casks/amphora.rb")
+          text = p.read_text(encoding="utf-8")
+          text, n1 = re.subn(r'^  version "[^"]*"', f'  version "{ver}"', text, count=1, flags=re.M)
+          text, n2 = re.subn(r'^  sha256 "[^"]*"', f'  sha256 "{sha}"', text, count=1, flags=re.M)
+          assert n1 == 1 and n2 == 1, "Failed to update Casks/amphora.rb"
+          p.write_text(text, encoding="utf-8")
+          PY
+
+          ruby -c Casks/amphora.rb
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push updated cask
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/amphora.rb
+          git commit -m "Update amphora to ${{ steps.check.outputs.version }}"
+          git push origin HEAD:main
