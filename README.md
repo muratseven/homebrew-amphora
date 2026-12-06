@@ -7,20 +7,18 @@ Requires an Apple Silicon Mac (M1 or newer) running macOS 14 Sonoma or later.
 ## Install
 
 ```bash
-brew tap muratseven/amphora
-brew install --cask amphora
-```
-
-Or in one line:
-
-```bash
 brew install --cask muratseven/amphora/amphora
 ```
 
-## Update & Uninstall
+## Update
 
 ```bash
 brew upgrade --cask amphora
+```
+
+## Uninstall
+
+```bash
 brew uninstall --cask amphora
 ```
 
