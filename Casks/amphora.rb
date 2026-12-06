@@ -1,8 +1,8 @@
 cask "amphora" do
   arch arm: "arm64"
 
-  version "0.1.48"
-  sha256 "47755a12a5689110ab3e84834a9d344e47d802d8dcbdcf98e413233ef205055e"
+  version "0.1.49"
+  sha256 "77b1941328d03c9715ba8734eb29f52bb283a3f438f38c80077fe1fff5f7c94a"
 
   url "https://amphoraformac.com/indir/Amphora-#{version}.dmg"
   name "Amphora"
