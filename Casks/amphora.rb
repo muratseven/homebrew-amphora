@@ -1,12 +1,10 @@
 cask "amphora" do
-  arch arm: "arm64"
-
   version "0.1.49"
   sha256 "77b1941328d03c9715ba8734eb29f52bb283a3f438f38c80077fe1fff5f7c94a"
 
   url "https://amphoraformac.com/indir/Amphora-#{version}.dmg"
   name "Amphora"
-  desc "Play Windows games from Steam, Epic Games, and GOG on Apple Silicon Macs"
+  desc "Run Windows games from Steam, Epic Games, and GOG on Apple Silicon"
   homepage "https://amphoraformac.com/"
 
   livecheck do
@@ -17,8 +15,8 @@ cask "amphora" do
   end
 
   auto_updates true
-  depends_on macos: ">= :sonoma"
   depends_on arch: :arm64
+  depends_on macos: :sonoma
 
   app "Amphora.app"
 
